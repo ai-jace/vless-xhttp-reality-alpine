@@ -10,6 +10,7 @@ readonly XRAY_CONF_DIR="${XRAY_DIR}/profiles"
 readonly XRAY_CONFIG="${XRAY_DIR}/config.json"
 readonly MANAGED_MARKER="${XRAY_DIR}/.sing-box-xhttp-managed"
 readonly XRAY_BIN='/usr/local/bin/xray'
+readonly DNS_FILE="${XRAY_DIR}/dns.conf"
 readonly SERVICE='xray-xhttp'
 readonly SERVICE_FILE="/etc/init.d/${SERVICE}"
 readonly SYSTEMD_FILE="/etc/systemd/system/${SERVICE}.service"
@@ -125,6 +126,19 @@ ensure_xray() {
   fi
 }
 
+# Convert a sing-box style DNS value into an Xray dns server address.
+xray_dns_server() {
+  local value="${1,,}"
+  case $value in
+    h3://*|https://*) printf 'https+local://%s' "${value#*://}" ;;
+    quic://*) printf 'quic+local://%s' "${value#*://}" ;;
+    tls://*) printf 'tcp+local://%s' "${value#*://}" ;;
+    tcp://*) printf 'tcp+local://%s' "${value#*://}" ;;
+    udp://*) printf '%s' "${value#*://}" ;;
+    *) printf '%s' "$value" ;;
+  esac
+}
+
 write_aggregate_config() {
   local next="${XRAY_DIR}/.config.$$.json" profile
   local profiles=()
@@ -136,7 +150,12 @@ write_aggregate_config() {
     [[ ! -f $XRAY_CONFIG ]] || rm -f "$XRAY_CONFIG"
     return 0
   fi
-  jq -s '{log:{loglevel:"warning"},inbounds:[.[]|.inbounds[]],outbounds:[{protocol:"freedom",tag:"direct"},{protocol:"blackhole",tag:"block"}]}' "${profiles[@]}" >"$next"
+  local dns_server=''
+  [[ -s $DNS_FILE ]] && dns_server="$(xray_dns_server "$(<"$DNS_FILE")")"
+  jq -s --arg dns "$dns_server" '{log:{loglevel:"warning"}}
+    + (if $dns != "" then {dns:{servers:[$dns,"localhost"],queryStrategy:"UseIP"}} else {} end)
+    + {inbounds:[.[]|.inbounds[]],outbounds:[{protocol:"freedom",tag:"direct"}
+      + (if $dns != "" then {settings:{domainStrategy:"UseIP"}} else {} end),{protocol:"blackhole",tag:"block"}]}' "${profiles[@]}" >"$next"
   chmod 600 "$next"
   if ! "$XRAY_BIN" run -test -config "$next" >/dev/null; then
     rm -f "$next"
@@ -388,6 +407,31 @@ edit_profile() {
   show_profile "$new_port"
 }
 
+set_dns() {
+  need_root
+  local value="${1:-}" restart=1
+  [[ ${2:-} == --no-restart ]] && restart=0
+  [[ -n $value ]] || { if [[ -s $DNS_FILE ]]; then info "当前 Xray DNS: $(<"$DNS_FILE")"; else info '当前 Xray DNS: 系统默认'; fi; return 0; }
+  [[ -d $XRAY_CONF_DIR ]] || { info '没有 XHTTP 配置, 跳过 Xray DNS 设置。'; return 0; }
+  local previous=''
+  [[ -f $DNS_FILE ]] && previous="$(<"$DNS_FILE")"
+  if [[ ${value,,} == none ]]; then
+    rm -f "$DNS_FILE"
+  else
+    printf '%s\n' "$value" >"$DNS_FILE"
+    chmod 600 "$DNS_FILE"
+  fi
+  if ! write_aggregate_config; then
+    if [[ -n $previous ]]; then printf '%s\n' "$previous" >"$DNS_FILE"; else rm -f "$DNS_FILE"; fi
+    write_aggregate_config || true
+    err 'Xray DNS 配置测试失败；已恢复原设置。'
+  fi
+  if ((restart)); then
+    service_action restart || err 'Xray 服务重启失败。'
+  fi
+  info "已更新 Xray DNS 为: ${value}"
+}
+
 list_profiles() {
   local profile port host
   shopt -s nullglob
@@ -462,6 +506,7 @@ main() {
       need_root
       service_action "$action"
       ;;
+    dns) set_dns "$@" ;;
     sni|sni-test)
       declare -F sni_report >/dev/null || err '缺少 sni.sh。'
       sni_report "$@"
@@ -486,6 +531,7 @@ main() {
   sing-box xhttp edit PORT [NEW_PORT [PUBLIC_PORT [SNI [PATH]]]] 修改配置
   sing-box xhttp del PORT                               删除配置
   sing-box xhttp status|start|stop|restart              管理 Xray XHTTP 服务
+  sing-box xhttp dns [SERVER|none] [--no-restart]       设置 Xray DNS (sb 设置 DNS 时自动同步)
   sing-box xhttp sni [DOMAIN...]                        测试 SNI 候选站点延迟
   sing-box xhttp update                                 更新 Xray 内核
 

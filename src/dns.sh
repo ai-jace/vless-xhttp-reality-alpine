@@ -60,6 +60,9 @@ dns_set() {
             cat <<<$(jq '.dns.servers=[{address:"'$is_dns_use'",address_resolver:"local"},{tag:"local",address:"local"}]' $is_config_json) >$is_config_json
         fi
     fi
+    if [[ -d /etc/xray/profiles && -f $is_sh_dir/src/xhttp.sh ]]; then
+        bash "$is_sh_dir/src/xhttp.sh" dns "$is_dns_use_bak" --no-restart || warn "同步 Xray DNS 失败."
+    fi
     manage restart &
     msg "\n已更新 DNS 为: $(_green $is_dns_use_bak)\n"
 }
