@@ -1,7 +1,7 @@
 #!/bin/bash
 
-author=jiang-chao
-# github=https://github.com/jiang-chao/vless-xhttp-reality-alpine
+author=ai-jace
+# github=https://github.com/ai-jace/vless-xhttp-reality-alpine
 
 # bash fonts colors
 red='\e[31m'

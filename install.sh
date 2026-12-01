@@ -1,8 +1,8 @@
 #!/bin/bash
 
 project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-author=jiang-chao
-# github=https://github.com/jiang-chao/vless-xhttp-reality-alpine
+author=ai-jace
+# github=https://github.com/ai-jace/vless-xhttp-reality-alpine
 
 # bash fonts colors
 red='\e[31m'
@@ -63,7 +63,7 @@ if [[ ! -f "$project_dir/src/core.sh" || ! -f "$project_dir/sing-box.sh" ]]; the
     }
     bootstrap_dir=$(mktemp -d) || err "创建临时目录失败."
     trap 'rm -rf "$bootstrap_dir"' EXIT
-    bootstrap_url=https://github.com/jiang-chao/vless-xhttp-reality-alpine/archive/refs/heads/main.tar.gz
+    bootstrap_url=https://github.com/ai-jace/vless-xhttp-reality-alpine/archive/refs/heads/main.tar.gz
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL "$bootstrap_url" -o "$bootstrap_dir/project.tar.gz" || {
             err "下载项目源码失败."

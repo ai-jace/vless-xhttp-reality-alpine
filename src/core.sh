@@ -1060,7 +1060,7 @@ add() {
                 get_port
                 is_https_port=$tmp_port
                 warn "端口 (80 或 443) 已经被占用, 你也可以考虑使用 no-auto-tls"
-                msg "\e[41m no-auto-tls 帮助(help)\e[0m: $(msg_ul https://github.com/jiang-chao/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)\n"
+                msg "\e[41m no-auto-tls 帮助(help)\e[0m: $(msg_ul https://github.com/ai-jace/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)\n"
                 msg "\n Caddy 将使用非标准端口实现自动配置 TLS, HTTP:$is_http_port HTTPS:$is_https_port\n"
                 msg "请确定是否继续???"
                 pause
@@ -1565,7 +1565,7 @@ info() {
         msg "$a $tt= \e[${is_color}m${is_info_str[$i]}\e[0m"
     done
     if [[ $is_new_install ]]; then
-        warn "首次安装请查看脚本帮助文档: $(msg_ul https://github.com/jiang-chao/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)"
+        warn "首次安装请查看脚本帮助文档: $(msg_ul https://github.com/ai-jace/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)"
     fi
     if [[ $is_url ]]; then
         msg "------------- ${info_list[12]} -------------"
@@ -1578,7 +1578,7 @@ info() {
         msg "------------- no-auto-tls INFO -------------"
         msg "端口(port): $port"
         msg "路径(path): $path"
-        msg "\e[41m帮助(help)\e[0m: $(msg_ul https://github.com/jiang-chao/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)"
+        msg "\e[41m帮助(help)\e[0m: $(msg_ul https://github.com/ai-jace/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)"
     fi
     footer_msg
 }
@@ -1590,7 +1590,7 @@ footer_msg() {
     ####### 要点13脸吗只会改我链接的小人 #######
     unset c n m s b
     msg "------------- END -------------"
-    msg "文档(doc): $(msg_ul https://github.com/jiang-chao/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)\n"
+    msg "文档(doc): $(msg_ul https://github.com/ai-jace/vless-xhttp-reality-alpine/blob/main/README-SING-BOX.md)\n"
     ####### 要点13脸吗只会改我链接的小人 #######
 }
 
