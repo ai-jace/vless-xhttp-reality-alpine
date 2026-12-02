@@ -34,22 +34,38 @@ sni_now_ms() {
     fi
 }
 
-sni_timeout() {
-    local seconds=$1
+# Self-contained timeout that does NOT depend on the external timeout(1)
+# binary. Minimal/hardened Alpine NAT images sometimes ship a busybox build
+# without the `timeout` applet; in that case the old fallback ran the
+# command with no time limit at all, so a single silently-dropped (not
+# rejected) connection could block for the kernel's default TCP connect
+# timeout (well over a minute), making the whole SNI test appear to hang.
+# This always enforces the limit itself via a background watcher + kill.
+sni_run_timeout() {
+    local secs=$1 pid watcher rc
     shift
-    if command -v timeout >/dev/null 2>&1; then
-        timeout "$seconds" "$@"
-    else
-        "$@"
-    fi
+    "$@" &
+    pid=$!
+    (
+        sleep "$secs" 2>/dev/null
+        kill -TERM "$pid" 2>/dev/null
+        sleep 1
+        kill -KILL "$pid" 2>/dev/null
+    ) &
+    watcher=$!
+    wait "$pid" 2>/dev/null
+    rc=$?
+    kill "$watcher" 2>/dev/null
+    wait "$watcher" 2>/dev/null
+    return $rc
 }
 
 # Print "<ms> <host>" when host accepts TCP 443 (and TLS 1.3 + H2 if openssl exists).
 sni_probe() {
     local host=$1 best='' attempt start end ms tls_out
-    for attempt in 1 2 3; do
+    for attempt in 1 2; do
         start=$(sni_now_ms)
-        if sni_timeout 3 bash -c 'exec 3<>"/dev/tcp/$0/443"' "$host" 2>/dev/null; then
+        if sni_run_timeout 2 bash -c 'exec 3<>"/dev/tcp/$0/443"' "$host" 2>/dev/null; then
             end=$(sni_now_ms)
             ms=$((end - start))
             if [[ -z $best || $ms -lt $best ]]; then
@@ -61,21 +77,35 @@ sni_probe() {
     done
     [[ -n $best ]] || return 1
     if command -v openssl >/dev/null 2>&1; then
-        tls_out=$(sni_timeout 6 openssl s_client -connect "$host:443" -servername "$host" -tls1_3 -alpn h2 </dev/null 2>&1) || true
+        tls_out=$(sni_run_timeout 4 openssl s_client -connect "$host:443" -servername "$host" -tls1_3 -alpn h2 </dev/null 2>&1) || true
         [[ $tls_out == *TLSv1.3* && $tls_out == *"ALPN protocol: h2"* ]] || return 1
     fi
     echo "$best $host"
 }
 
 # Probe all hosts in parallel; print "<ms> <host>" lines sorted by latency.
+# Bounded by a hard overall deadline so a handful of blackholed hosts can
+# never make the whole ranking pass hang, even if sni_run_timeout's own
+# per-probe limit were somehow defeated.
 sni_rank() {
-    local tmp host pids=()
+    local tmp host pids=() pid deadline now
     tmp=$(mktemp -d) || return 1
     for host in "$@"; do
         (sni_probe "$host" >"$tmp/$host" 2>/dev/null) &
         pids+=($!)
     done
-    wait "${pids[@]}" 2>/dev/null || true
+    deadline=$(($(sni_now_ms) + 20000))
+    for pid in "${pids[@]}"; do
+        while kill -0 "$pid" 2>/dev/null; do
+            now=$(sni_now_ms)
+            if ((now >= deadline)); then
+                kill -KILL "$pid" 2>/dev/null
+                break
+            fi
+            sleep 1
+        done
+        wait "$pid" 2>/dev/null
+    done
     cat "$tmp"/* 2>/dev/null | sort -n || true
     rm -rf "$tmp"
 }
